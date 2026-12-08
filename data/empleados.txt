@@ -1,0 +1,3 @@
+# id|nombre|documento|rol|correo|salario
+1|Laura Gómez|1010101010|ASESOR|laura.gomez@crediya.com|2800000.00
+2|Carlos Ruiz|2020202020|COBRADOR|carlos.ruiz@crediya.com|2200000.00

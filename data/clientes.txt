@@ -1,0 +1,4 @@
+# id|nombre|documento|correo|telefono
+1|Ana Torres|1098765432|ana.torres@gmail.com|3001112233
+2|Pedro Díaz|79456123|pedro.diaz@hotmail.com|3104445566
+3|Marta León|52789456|marta.leon@yahoo.com|3157778899
