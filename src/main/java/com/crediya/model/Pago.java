@@ -1,19 +1,29 @@
 package com.crediya.model;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.Objects;
 
-public class Pago extends EntidadIdentificable {
+// Un pago es un abono que hace el cliente a un préstamo
+public class Pago implements Identificable {
 
+    private int id;
     private final int prestamoId;
     private final LocalDate fechaPago;
-    private final BigDecimal monto;
+    private final double monto;
 
-    public Pago(int prestamoId, LocalDate fechaPago, BigDecimal monto) {
+    public Pago(int prestamoId, LocalDate fechaPago, double monto) {
         this.prestamoId = prestamoId;
-        this.fechaPago = Objects.requireNonNull(fechaPago, "fechaPago");
-        this.monto = Dinero.redondear(Validaciones.positivo(monto, "monto del pago"));
+        this.fechaPago = fechaPago;
+        this.monto = Dinero.redondear(Validador.positivo(monto, "monto del pago"));
+    }
+
+    @Override
+    public int getId() {
+        return id;
+    }
+
+    @Override
+    public void setId(int id) {
+        this.id = id;
     }
 
     public int getPrestamoId() {
@@ -24,16 +34,12 @@ public class Pago extends EntidadIdentificable {
         return fechaPago;
     }
 
-    public BigDecimal getMonto() {
+    public double getMonto() {
         return monto;
-    }
-
-    public boolean correspondeAPrestamo(int idPrestamo) {
-        return prestamoId == idPrestamo;
     }
 
     @Override
     public String toString() {
-        return String.format("#%d préstamo #%d | %s | %s", getId(), prestamoId, fechaPago, Dinero.formatear(monto));
+        return String.format("#%d préstamo #%d | %s | %s", id, prestamoId, fechaPago, Dinero.formatear(monto));
     }
 }

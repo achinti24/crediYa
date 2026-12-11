@@ -1,11 +1,7 @@
--- Script de base de datos de CrediYa S.A.S. (MySQL 8+)
--- Cambios frente al script guía:
---   * NOT NULL en los datos obligatorios y UNIQUE en los documentos.
---   * CHECK para montos, tasas, cuotas y estados válidos.
---   * prestamos guarda monto_total, valor_cuota y saldo_pendiente: las condiciones pactadas
---     no cambian aunque cambie la fórmula de interés, y el saldo se actualiza con cada abono.
---   * Índices para los filtros de los reportes (estado, cliente, préstamo de cada pago).
---   * Usuario de aplicación con permisos mínimos (opcional, al final).
+-- Base de datos de CrediYa (MySQL 8)
+-- Partí del script guía y le agregué NOT NULL, UNIQUE en los documentos y CHECK para que
+-- no entren datos malos. En prestamos agregué monto_total, valor_cuota y saldo_pendiente
+-- para guardar lo que se pactó y lo que falta por pagar (el saldo cambia con cada abono).
 
 CREATE DATABASE IF NOT EXISTS crediya_db
     CHARACTER SET utf8mb4

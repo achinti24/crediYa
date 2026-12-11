@@ -1,9 +1,9 @@
 # Diagrama UML de clases
 
-GitHub dibuja estos diagramas automáticamente. Para exportarlos como imagen se puede pegar el bloque en
+GitHub muestra estos diagramas como imagen. Si los quiero exportar, pego el bloque en
 [mermaid.live](https://mermaid.live).
 
-## Dominio (`com.crediya.model`)
+## Modelo (paquete `model`)
 
 ```mermaid
 classDiagram
@@ -12,31 +12,19 @@ classDiagram
     class Identificable {
         <<interface>>
         +getId() int
-        +asignarId(int id)
-        +esNueva() boolean
-    }
-    class EntidadIdentificable {
-        <<abstract>>
-        -int id
+        +setId(int id)
     }
     class Persona {
         <<abstract>>
-        -DatosPersona datos
-        +getNombre() String
-        +getDocumento() String
-        +getCorreo() String
-        +tieneDocumento(String) boolean
+        -int id
+        -String nombre
+        -String documento
+        -String correo
         +describir()* String
-    }
-    class DatosPersona {
-        <<record>>
-        nombre
-        documento
-        correo
     }
     class Empleado {
         -Rol rol
-        -BigDecimal salario
+        -double salario
         +describir() String
     }
     class Cliente {
@@ -51,30 +39,30 @@ classDiagram
         ADMINISTRADOR
     }
     class Prestamo {
+        -int id
         -int clienteId
         -int empleadoId
+        -double monto
+        -double interesMensual
+        -int cuotas
         -LocalDate fechaInicio
         -EstadoPrestamo estado
-        -BigDecimal saldoPendiente
-        +registrarAbono(BigDecimal)
+        -double montoTotal
+        -double valorCuota
+        -double saldoPendiente
+        +calcularValores(CalculadoraInteres)
+        +registrarAbono(double)
         +cambiarEstado(EstadoPrestamo)
         +estaActivo() boolean
         +estaVencido(LocalDate) boolean
         +estaEnMora(LocalDate) boolean
-        +fechaVencimiento() LocalDate
-        +totalAbonado() BigDecimal
         +builder()$ Builder
     }
-    class CondicionesCredito {
-        <<record>>
-        monto
-        interesMensual
-        cuotas
-    }
-    class Liquidacion {
-        <<record>>
-        montoTotal
-        valorCuota
+    class Builder {
+        +clienteId(int) Builder
+        +monto(double) Builder
+        +cuotas(int) Builder
+        +build() Prestamo
     }
     class EstadoPrestamo {
         <<enumeration>>
@@ -82,35 +70,33 @@ classDiagram
         PAGADO
     }
     class Pago {
+        -int id
         -int prestamoId
         -LocalDate fechaPago
-        -BigDecimal monto
+        -double monto
     }
     class CalculadoraInteres {
         <<interface>>
-        +liquidar(CondicionesCredito) Liquidacion
+        +calcularTotal(double, double, int) double
     }
     class InteresSimple
 
-    Identificable <|.. EntidadIdentificable
-    EntidadIdentificable <|-- Persona
-    EntidadIdentificable <|-- Prestamo
-    EntidadIdentificable <|-- Pago
+    Identificable <|.. Persona
+    Identificable <|.. Prestamo
+    Identificable <|.. Pago
     Persona <|-- Empleado
     Persona <|-- Cliente
-    Persona *-- DatosPersona
     Empleado --> Rol
-    Prestamo *-- CondicionesCredito
-    Prestamo *-- Liquidacion
     Prestamo --> EstadoPrestamo
+    Prestamo +-- Builder
+    Prestamo ..> CalculadoraInteres
     Prestamo ..> Cliente : clienteId
     Prestamo ..> Empleado : empleadoId
     Pago ..> Prestamo : prestamoId
     CalculadoraInteres <|.. InteresSimple
-    CalculadoraInteres ..> Liquidacion
 ```
 
-## Persistencia (`com.crediya.repository`)
+## Repositorios (paquete `repositorio`)
 
 ```mermaid
 classDiagram
@@ -120,90 +106,90 @@ classDiagram
         <<interface>>
         +guardar(T) T
         +buscarPorId(int) Optional~T~
-        +listarTodos() List~T~
+        +listar() List~T~
     }
     class RepositorioArchivo~T~ {
-        -Path archivo
-        -FormatoLinea~T~ formato
+        -File archivo
+        -ConvertidorLinea~T~ convertidor
     }
-    class FormatoLinea~T~ {
+    class ConvertidorLinea~T~ {
         <<interface>>
-        +columnas() List~String~
-        +aCampos(T) List~String~
+        +encabezado() String
+        +aLinea(T) String
         +desdeCampos(String[]) T
     }
-    class RepositorioJdbc~T~ {
-        <<abstract>>
-        -FabricaConexiones conexiones
-        -String tabla
-        #vincular(PreparedStatement, T)*
-        #mapear(ResultSet)* T
+    class RepositorioDoble~T~ {
+        -Repositorio~T~ mysql
+        -Repositorio~T~ archivo
     }
-    class RepositorioEspejo~T~ {
-        -Repositorio~T~ principal
-        -Repositorio~T~ copia
-    }
-    class FabricaConexiones {
-        +abrir() Connection
-        +estaDisponible() boolean
+    class ConexionBD {
+        -ConexionBD instancia$
+        +getInstancia()$ ConexionBD
+        +getConexion() Connection
+        +hayConexion() boolean
     }
     class FabricaRepositorios {
-        +crear(ConfiguracionApp)$ Repositorios
-        +soloArchivos(Path)$ Repositorios
+        +empleados() Repositorio
+        +clientes() Repositorio
+        +prestamos() Repositorio
+        +pagos() Repositorio
     }
 
     Repositorio <|.. RepositorioArchivo
-    Repositorio <|.. RepositorioJdbc
-    Repositorio <|.. RepositorioEspejo
-    RepositorioEspejo o-- Repositorio : principal y copia
-    RepositorioArchivo --> FormatoLinea
-    FormatoLinea <|.. FormatoEmpleado
-    FormatoLinea <|.. FormatoCliente
-    FormatoLinea <|.. FormatoPrestamo
-    FormatoLinea <|.. FormatoPago
-    RepositorioJdbc <|-- EmpleadoJdbc
-    RepositorioJdbc <|-- ClienteJdbc
-    RepositorioJdbc <|-- PrestamoJdbc
-    RepositorioJdbc <|-- PagoJdbc
-    RepositorioJdbc --> FabricaConexiones
-    FabricaRepositorios ..> RepositorioEspejo : crea
+    Repositorio <|.. RepositorioDoble
+    Repositorio <|.. EmpleadoMySql
+    Repositorio <|.. ClienteMySql
+    Repositorio <|.. PrestamoMySql
+    Repositorio <|.. PagoMySql
+    RepositorioDoble o-- Repositorio
+    RepositorioArchivo --> ConvertidorLinea
+    ConvertidorLinea <|.. ConvertidorEmpleado
+    ConvertidorLinea <|.. ConvertidorCliente
+    ConvertidorLinea <|.. ConvertidorPrestamo
+    ConvertidorLinea <|.. ConvertidorPago
+    EmpleadoMySql ..> ConexionBD
+    ClienteMySql ..> ConexionBD
+    PrestamoMySql ..> ConexionBD
+    PagoMySql ..> ConexionBD
+    FabricaRepositorios ..> RepositorioDoble : crea
+    FabricaRepositorios ..> RepositorioArchivo : crea
 ```
 
-## Servicios y consola (`com.crediya.service`, `com.crediya.ui`)
+## Servicios y menús (paquetes `servicio` y `consola`)
 
 ```mermaid
 classDiagram
     direction LR
 
-    class ServicioPersonas~T~ {
+    class PersonaService~T~ {
         +registrar(T) T
         +buscar(int) T
         +listar() List~T~
     }
     class PrestamoService {
-        +simular(CondicionesCredito) Liquidacion
-        +otorgar(SolicitudPrestamo) Prestamo
+        +simular(Prestamo) Prestamo
+        +crear(Prestamo) Prestamo
         +deCliente(int) List~Prestamo~
         +cambiarEstado(int, EstadoPrestamo) Prestamo
     }
     class PagoService {
-        +registrarAbono(int, BigDecimal) Pago
+        +registrarAbono(int, double) Pago
         +historial(int) List~Pago~
     }
     class ReporteService {
         +prestamosActivos() List~Prestamo~
         +prestamosVencidos() List~Prestamo~
-        +clientesMorosos() List~ClienteMoroso~
-        +resumenCartera() ResumenCartera
-        +prestamosPorEmpleado() Map
+        +clientesMorosos() Map~Cliente, Double~
+        +prestamosPorEmpleado() Map~String, Long~
     }
     class Menu {
         <<abstract>>
-        #opciones()* List~OpcionMenu~
-        +abrir()
+        +iniciar()
+        #mostrarOpciones()*
+        #ejecutar(int)*
     }
 
-    PrestamoService --> ServicioPersonas
+    PrestamoService --> PersonaService
     PrestamoService --> CalculadoraInteres
     PagoService --> PrestamoService
     Menu <|-- MenuPrincipal
@@ -212,9 +198,9 @@ classDiagram
     Menu <|-- MenuPrestamos
     Menu <|-- MenuPagos
     Menu <|-- MenuReportes
-    MenuPrincipal o-- Menu : módulos
-    MenuEmpleados --> ServicioPersonas
-    MenuClientes --> ServicioPersonas
+    MenuPrincipal o-- Menu : submenús
+    MenuEmpleados --> PersonaService
+    MenuClientes --> PersonaService
     MenuPrestamos --> PrestamoService
     MenuPagos --> PagoService
     MenuReportes --> ReporteService

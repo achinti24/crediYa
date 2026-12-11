@@ -1,15 +1,11 @@
 package com.crediya.model;
 
-/** Entidad con un identificador que asigna el repositorio al guardarla por primera vez. */
+// Interfaz para todo lo que tiene id (personas, préstamos y pagos).
+// La necesito para que los repositorios genéricos puedan leer y poner el id
+// sin saber si es un Cliente, un Pago, etc.
 public interface Identificable {
-
-    int SIN_ID = 0;
 
     int getId();
 
-    void asignarId(int id);
-
-    default boolean esNueva() {
-        return getId() == SIN_ID;
-    }
+    void setId(int id);
 }

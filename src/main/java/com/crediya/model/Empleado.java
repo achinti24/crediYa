@@ -1,31 +1,31 @@
 package com.crediya.model;
 
-import com.crediya.exception.DatosInvalidosException;
+import com.crediya.excepciones.DatoInvalidoException;
 
-import java.math.BigDecimal;
-
+// Empleado hereda de Persona y le agrega rol y salario
 public class Empleado extends Persona {
 
     private final Rol rol;
-    private final BigDecimal salario;
+    private final double salario;
 
-    public Empleado(DatosPersona datos, Rol rol, BigDecimal salario) {
-        super(datos);
+    public Empleado(String nombre, String documento, String correo, Rol rol, double salario) {
+        super(nombre, documento, correo); // primero se construye la parte de Persona
         if (rol == null) {
-            throw new DatosInvalidosException("El rol es obligatorio");
+            throw new DatoInvalidoException("El rol es obligatorio");
         }
         this.rol = rol;
-        this.salario = Dinero.redondear(Validaciones.positivo(salario, "salario"));
+        this.salario = Dinero.redondear(Validador.positivo(salario, "salario"));
     }
 
     public Rol getRol() {
         return rol;
     }
 
-    public BigDecimal getSalario() {
+    public double getSalario() {
         return salario;
     }
 
+    // Sobrescribo el método abstracto de Persona con los datos del empleado
     @Override
     public String describir() {
         return String.format("#%d %s | doc. %s | %s | %s | salario %s",

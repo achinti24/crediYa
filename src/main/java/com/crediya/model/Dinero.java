@@ -1,27 +1,19 @@
 package com.crediya.model;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.text.NumberFormat;
-import java.util.Locale;
-
-/** Redondeo y formato de valores monetarios en pesos colombianos. */
-public final class Dinero {
-
-    public static final int DECIMALES = 2;
-    private static final Locale COLOMBIA = Locale.forLanguageTag("es-CO");
+// Pequeña clase de ayuda para la plata.
+// Como uso double, redondeo a 2 decimales en cada operación para que no salgan
+// cosas raras como 119999.99999998
+public class Dinero {
 
     private Dinero() {
     }
 
-    public static BigDecimal redondear(BigDecimal valor) {
-        return valor.setScale(DECIMALES, RoundingMode.HALF_UP);
+    public static double redondear(double valor) {
+        return Math.round(valor * 100) / 100.0;
     }
 
-    public static String formatear(BigDecimal valor) {
-        NumberFormat formato = NumberFormat.getNumberInstance(COLOMBIA);
-        formato.setMinimumFractionDigits(DECIMALES);
-        formato.setMaximumFractionDigits(DECIMALES);
-        return "$" + formato.format(valor);
+    // %,.2f pone separador de miles y 2 decimales, ej: $1.200.000,00
+    public static String formatear(double valor) {
+        return String.format("$%,.2f", valor);
     }
 }

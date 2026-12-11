@@ -1,36 +1,49 @@
 package com.crediya.model;
 
-public abstract class Persona extends EntidadIdentificable {
+// Clase abstracta con lo que tienen en común Empleado y Cliente (herencia).
+// Es abstracta porque no existe una "persona" suelta en el sistema:
+// siempre es un empleado o un cliente.
+public abstract class Persona implements Identificable {
 
-    private final DatosPersona datos;
+    // Atributos privados (encapsulamiento): solo se leen con los getters
+    private int id;
+    private final String nombre;
+    private final String documento;
+    private final String correo;
 
-    protected Persona(DatosPersona datos) {
-        this.datos = datos;
+    // El constructor valida los datos, así nunca existe una persona con datos malos
+    protected Persona(String nombre, String documento, String correo) {
+        this.nombre = Validador.texto(nombre, "nombre");
+        this.documento = Validador.texto(documento, "documento");
+        this.correo = Validador.correo(correo);
+    }
+
+    // Cada hijo decide cómo se muestra en los listados (polimorfismo)
+    public abstract String describir();
+
+    @Override
+    public int getId() {
+        return id;
+    }
+
+    @Override
+    public void setId(int id) {
+        this.id = id;
     }
 
     public String getNombre() {
-        return datos.nombre();
+        return nombre;
     }
 
     public String getDocumento() {
-        return datos.documento();
+        return documento;
     }
 
     public String getCorreo() {
-        return datos.correo();
+        return correo;
     }
 
-    public DatosPersona getDatos() {
-        return datos;
-    }
-
-    public boolean tieneDocumento(String documento) {
-        return datos.documento().equalsIgnoreCase(documento.strip());
-    }
-
-    /** Ficha de una línea para mostrar en listados; cada tipo de persona añade sus propios datos. */
-    public abstract String describir();
-
+    // Así cuando imprimo una persona con println sale su descripción
     @Override
     public String toString() {
         return describir();

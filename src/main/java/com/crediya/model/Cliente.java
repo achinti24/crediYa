@@ -1,12 +1,13 @@
 package com.crediya.model;
 
+// Cliente hereda de Persona y le agrega el teléfono
 public class Cliente extends Persona {
 
     private final String telefono;
 
-    public Cliente(DatosPersona datos, String telefono) {
-        super(datos);
-        this.telefono = Validaciones.textoObligatorio(telefono, "teléfono");
+    public Cliente(String nombre, String documento, String correo, String telefono) {
+        super(nombre, documento, correo);
+        this.telefono = Validador.texto(telefono, "teléfono");
     }
 
     public String getTelefono() {

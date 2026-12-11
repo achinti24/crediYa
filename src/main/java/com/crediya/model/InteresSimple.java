@@ -1,24 +1,13 @@
 package com.crediya.model;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
-
-/**
- * Interés simple mensual: total = monto × (1 + tasa/100 × cuotas) y cuota = total / cuotas.
- * Ejemplo: $1.000.000 al 2% mensual en 10 cuotas → total $1.200.000 y cuota $120.000.
- */
+// Interés simple mensual:
+//   total = monto * (1 + interes/100 * cuotas)
+// Ejemplo: 1.000.000 al 2% en 10 cuotas -> 1.000.000 * (1 + 0.02 * 10) = 1.200.000
 public class InteresSimple implements CalculadoraInteres {
 
-    private static final BigDecimal CIEN = BigDecimal.valueOf(100);
-
     @Override
-    public Liquidacion liquidar(CondicionesCredito condiciones) {
-        BigDecimal cuotas = BigDecimal.valueOf(condiciones.cuotas());
-        BigDecimal interesTotal = condiciones.interesMensual()
-                .divide(CIEN)
-                .multiply(cuotas);
-        BigDecimal montoTotal = Dinero.redondear(condiciones.monto().multiply(BigDecimal.ONE.add(interesTotal)));
-        BigDecimal valorCuota = montoTotal.divide(cuotas, Dinero.DECIMALES, RoundingMode.HALF_UP);
-        return new Liquidacion(montoTotal, valorCuota);
+    public double calcularTotal(double monto, double interesMensual, int cuotas) {
+        double interesTotal = interesMensual / 100 * cuotas;
+        return Dinero.redondear(monto * (1 + interesTotal));
     }
 }

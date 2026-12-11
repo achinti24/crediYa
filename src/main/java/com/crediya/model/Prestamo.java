@@ -1,63 +1,91 @@
 package com.crediya.model;
 
-import com.crediya.exception.DatosInvalidosException;
-import com.crediya.exception.OperacionNoPermitidaException;
+import com.crediya.excepciones.DatoInvalidoException;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
-import java.util.Objects;
 
-public class Prestamo extends EntidadIdentificable {
+public class Prestamo implements Identificable {
 
+    private static final int MAXIMO_CUOTAS = 120;
+    private static final double INTERES_MAXIMO = 100;
+
+    private int id;
     private final int clienteId;
     private final int empleadoId;
-    private final CondicionesCredito condiciones;
-    private final Liquidacion liquidacion;
+    private final double monto;
+    private final double interesMensual;
+    private final int cuotas;
     private final LocalDate fechaInicio;
     private EstadoPrestamo estado;
-    private BigDecimal saldoPendiente;
 
+    // Estos tres se calculan con la CalculadoraInteres (o se leen del archivo / la BD)
+    private double montoTotal;
+    private double valorCuota;
+    private double saldoPendiente;
+
+    // El constructor es privado: la única forma de crear un préstamo es con el Builder.
+    // Lo hice así porque son muchos datos y con un constructor de 11 parámetros
+    // es muy fácil confundir el orden.
     private Prestamo(Builder builder) {
+        this.id = builder.id;
         this.clienteId = builder.clienteId;
         this.empleadoId = builder.empleadoId;
-        this.condiciones = Objects.requireNonNull(builder.condiciones, "condiciones");
-        this.liquidacion = Objects.requireNonNull(builder.liquidacion, "liquidacion");
-        this.fechaInicio = Objects.requireNonNull(builder.fechaInicio, "fechaInicio");
+        this.monto = Dinero.redondear(Validador.positivo(builder.monto, "monto"));
+        this.interesMensual = builder.interesMensual;
+        this.cuotas = builder.cuotas;
+        this.fechaInicio = builder.fechaInicio;
         this.estado = builder.estado;
-        this.saldoPendiente = builder.saldoPendiente == null ? liquidacion.montoTotal() : builder.saldoPendiente;
-        Validaciones.noNegativo(saldoPendiente, "saldo pendiente");
+        this.montoTotal = builder.montoTotal;
+        this.valorCuota = builder.valorCuota;
+        this.saldoPendiente = builder.saldoPendiente;
+        validarCondiciones();
+    }
+
+    private void validarCondiciones() {
+        if (interesMensual < 0 || interesMensual > INTERES_MAXIMO) {
+            throw new DatoInvalidoException("El interés mensual debe estar entre 0 y " + INTERES_MAXIMO + "%");
+        }
+        if (cuotas < 1 || cuotas > MAXIMO_CUOTAS) {
+            throw new DatoInvalidoException("Las cuotas deben estar entre 1 y " + MAXIMO_CUOTAS);
+        }
     }
 
     public static Builder builder() {
         return new Builder();
     }
 
-    /** Descuenta un abono del saldo; al llegar a cero el préstamo queda pagado. */
-    public void registrarAbono(BigDecimal monto) {
-        Validaciones.positivo(monto, "monto del abono");
+    // Calcula el total con interés, la cuota mensual y deja el saldo igual al total.
+    // Solo se usa con préstamos nuevos (al simular o al crear).
+    public void calcularValores(CalculadoraInteres calculadora) {
+        montoTotal = calculadora.calcularTotal(monto, interesMensual, cuotas);
+        valorCuota = Dinero.redondear(montoTotal / cuotas);
+        saldoPendiente = montoTotal;
+    }
+
+    // Resta un abono del saldo. Si el saldo llega a cero, el préstamo queda PAGADO solo.
+    public void registrarAbono(double abono) {
+        Validador.positivo(abono, "monto del abono");
         if (estado == EstadoPrestamo.PAGADO) {
-            throw new OperacionNoPermitidaException("El préstamo #" + getId() + " ya está pagado");
+            throw new DatoInvalidoException("El préstamo #" + id + " ya está pagado");
         }
-        if (monto.compareTo(saldoPendiente) > 0) {
-            throw new DatosInvalidosException("El abono supera el saldo pendiente de " + Dinero.formatear(saldoPendiente));
+        if (Dinero.redondear(abono) > saldoPendiente) {
+            throw new DatoInvalidoException("El abono supera el saldo pendiente de " + Dinero.formatear(saldoPendiente));
         }
-        saldoPendiente = Dinero.redondear(saldoPendiente.subtract(monto));
-        if (saldoPendiente.signum() == 0) {
+        saldoPendiente = Dinero.redondear(saldoPendiente - abono);
+        if (saldoPendiente == 0) {
             estado = EstadoPrestamo.PAGADO;
         }
     }
 
-    /**
-     * Cambio administrativo del estado. Cerrar con saldo equivale a condonarlo: el saldo se conserva
-     * como registro y el préstamo deja de figurar en la cartera activa.
-     */
+    // Cambio de estado a mano desde el menú.
+    // Si lo paso a PAGADO con saldo es como condonar la deuda: el saldo queda guardado
+    // pero el préstamo ya no cuenta como activo.
     public void cambiarEstado(EstadoPrestamo nuevoEstado) {
         if (nuevoEstado == estado) {
-            throw new OperacionNoPermitidaException("El préstamo ya está en estado " + estado);
+            throw new DatoInvalidoException("El préstamo ya está en estado " + estado);
         }
-        if (nuevoEstado == EstadoPrestamo.PENDIENTE && saldoPendiente.signum() == 0) {
-            throw new OperacionNoPermitidaException("No se puede reabrir un préstamo sin saldo pendiente");
+        if (nuevoEstado == EstadoPrestamo.PENDIENTE && saldoPendiente == 0) {
+            throw new DatoInvalidoException("No se puede volver a PENDIENTE un préstamo que no debe nada");
         }
         estado = nuevoEstado;
     }
@@ -66,35 +94,56 @@ public class Prestamo extends EntidadIdentificable {
         return estado == EstadoPrestamo.PENDIENTE;
     }
 
+    // La última cuota se paga "cuotas" meses después de la fecha de inicio
     public LocalDate fechaVencimiento() {
-        return fechaInicio.plusMonths(condiciones.cuotas());
+        return fechaInicio.plusMonths(cuotas);
     }
 
+    // Vencido = todavía debe y ya pasó la fecha de la última cuota
     public boolean estaVencido(LocalDate hoy) {
         return estaActivo() && hoy.isAfter(fechaVencimiento());
     }
 
-    /** En mora: lo abonado no alcanza a cubrir las cuotas que ya debían estar pagadas a la fecha. */
+    // Cuenta cuántas cuotas ya se tenían que haber pagado hasta hoy.
+    // La primera cuota se paga un mes después del inicio, así que voy sumando meses
+    // mientras la fecha de esa cuota no sea después de hoy.
+    public int cuotasQueYaDebioPagar(LocalDate hoy) {
+        int cuotasVencidas = 0;
+        while (cuotasVencidas < cuotas && !fechaInicio.plusMonths(cuotasVencidas + 1).isAfter(hoy)) {
+            cuotasVencidas++;
+        }
+        return cuotasVencidas;
+    }
+
+    // Lo que el cliente debía llevar pagado a la fecha que me pasan
+    public double montoQueYaDebioPagar(LocalDate hoy) {
+        double esperado = valorCuota * cuotasQueYaDebioPagar(hoy);
+        // por el redondeo de la cuota puede pasarse unos centavos del total, por eso el Math.min
+        return Dinero.redondear(Math.min(esperado, montoTotal));
+    }
+
+    public double totalAbonado() {
+        return Dinero.redondear(montoTotal - saldoPendiente);
+    }
+
+    // Lo que le falta pagar para ponerse al día
+    public double valorAtrasado(LocalDate hoy) {
+        return Dinero.redondear(montoQueYaDebioPagar(hoy) - totalAbonado());
+    }
+
+    // En mora = sigue activo y lo que ha abonado no alcanza para las cuotas que ya pasaron
     public boolean estaEnMora(LocalDate hoy) {
-        return estaActivo() && totalAbonado().compareTo(montoExigible(hoy)) < 0;
+        return estaActivo() && valorAtrasado(hoy) > 0;
     }
 
-    public int cuotasExigibles(LocalDate hoy) {
-        long mesesTranscurridos = Math.max(0, ChronoUnit.MONTHS.between(fechaInicio, hoy));
-        return (int) Math.min(condiciones.cuotas(), mesesTranscurridos);
+    @Override
+    public int getId() {
+        return id;
     }
 
-    public BigDecimal montoExigible(LocalDate hoy) {
-        BigDecimal exigible = liquidacion.valorCuota().multiply(BigDecimal.valueOf(cuotasExigibles(hoy)));
-        return exigible.min(liquidacion.montoTotal());
-    }
-
-    public BigDecimal totalAbonado() {
-        return liquidacion.montoTotal().subtract(saldoPendiente);
-    }
-
-    public boolean perteneceACliente(int idCliente) {
-        return clienteId == idCliente;
+    @Override
+    public void setId(int id) {
+        this.id = id;
     }
 
     public int getClienteId() {
@@ -105,20 +154,16 @@ public class Prestamo extends EntidadIdentificable {
         return empleadoId;
     }
 
-    public CondicionesCredito getCondiciones() {
-        return condiciones;
+    public double getMonto() {
+        return monto;
     }
 
-    public BigDecimal getMonto() {
-        return condiciones.monto();
+    public double getInteresMensual() {
+        return interesMensual;
     }
 
-    public BigDecimal getMontoTotal() {
-        return liquidacion.montoTotal();
-    }
-
-    public BigDecimal getValorCuota() {
-        return liquidacion.valorCuota();
+    public int getCuotas() {
+        return cuotas;
     }
 
     public LocalDate getFechaInicio() {
@@ -129,37 +174,45 @@ public class Prestamo extends EntidadIdentificable {
         return estado;
     }
 
-    public BigDecimal getSaldoPendiente() {
-        return saldoPendiente;
+    public double getMontoTotal() {
+        return montoTotal;
     }
 
-    public String describir() {
-        return String.format("#%d cliente #%d | asesor #%d | prestado %s al %s%% x %d cuotas | total %s"
-                        + " | cuota %s | saldo %s | inicio %s | vence %s | %s",
-                getId(), clienteId, empleadoId, Dinero.formatear(getMonto()),
-                condiciones.interesMensual().stripTrailingZeros().toPlainString(), condiciones.cuotas(),
-                Dinero.formatear(getMontoTotal()), Dinero.formatear(getValorCuota()),
-                Dinero.formatear(saldoPendiente), fechaInicio, fechaVencimiento(), estado);
+    public double getValorCuota() {
+        return valorCuota;
+    }
+
+    public double getSaldoPendiente() {
+        return saldoPendiente;
     }
 
     @Override
     public String toString() {
-        return describir();
+        return String.format("#%d cliente #%d | empleado #%d | prestado %s al %.2f%% x %d cuotas | total %s"
+                        + " | cuota %s | saldo %s | inicio %s | vence %s | %s",
+                id, clienteId, empleadoId, Dinero.formatear(monto), interesMensual, cuotas,
+                Dinero.formatear(montoTotal), Dinero.formatear(valorCuota), Dinero.formatear(saldoPendiente),
+                fechaInicio, fechaVencimiento(), estado);
     }
 
-    public static final class Builder {
+    // Patrón Builder (patrones creacionales).
+    // Es una clase interna que va guardando los datos uno por uno y al final con build()
+    // crea el préstamo. Cada método devuelve "this" para poder encadenar:
+    //   Prestamo.builder().clienteId(1).monto(500000).cuotas(5).build();
+    public static class Builder {
 
-        private int id = SIN_ID;
+        // Valores por defecto: un préstamo nuevo arranca hoy y PENDIENTE
+        private int id;
         private int clienteId;
         private int empleadoId;
-        private CondicionesCredito condiciones;
-        private Liquidacion liquidacion;
-        private LocalDate fechaInicio;
+        private double monto;
+        private double interesMensual;
+        private int cuotas;
+        private LocalDate fechaInicio = LocalDate.now();
         private EstadoPrestamo estado = EstadoPrestamo.PENDIENTE;
-        private BigDecimal saldoPendiente;
-
-        private Builder() {
-        }
+        private double montoTotal;
+        private double valorCuota;
+        private double saldoPendiente;
 
         public Builder id(int id) {
             this.id = id;
@@ -176,13 +229,18 @@ public class Prestamo extends EntidadIdentificable {
             return this;
         }
 
-        public Builder condiciones(CondicionesCredito condiciones) {
-            this.condiciones = condiciones;
+        public Builder monto(double monto) {
+            this.monto = monto;
             return this;
         }
 
-        public Builder liquidacion(Liquidacion liquidacion) {
-            this.liquidacion = liquidacion;
+        public Builder interesMensual(double interesMensual) {
+            this.interesMensual = interesMensual;
+            return this;
+        }
+
+        public Builder cuotas(int cuotas) {
+            this.cuotas = cuotas;
             return this;
         }
 
@@ -196,17 +254,24 @@ public class Prestamo extends EntidadIdentificable {
             return this;
         }
 
-        public Builder saldoPendiente(BigDecimal saldoPendiente) {
+        // Estos tres solo los uso al leer un préstamo que ya estaba guardado
+        public Builder montoTotal(double montoTotal) {
+            this.montoTotal = montoTotal;
+            return this;
+        }
+
+        public Builder valorCuota(double valorCuota) {
+            this.valorCuota = valorCuota;
+            return this;
+        }
+
+        public Builder saldoPendiente(double saldoPendiente) {
             this.saldoPendiente = saldoPendiente;
             return this;
         }
 
         public Prestamo build() {
-            Prestamo prestamo = new Prestamo(this);
-            if (id != SIN_ID) {
-                prestamo.asignarId(id);
-            }
-            return prestamo;
+            return new Prestamo(this);
         }
     }
 }
